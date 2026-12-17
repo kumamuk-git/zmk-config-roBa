@@ -12,16 +12,16 @@ layers:
   - O
   - P
   - A
-  - {t: S, h: LCTRL}
+  - {t: S, h: LGUI}
   - {t: D, h: LALT}
-  - {t: F, h: LGUI}
+  - {t: F, h: LCTRL}
   - G
   - Ctl+/
   - '-'
   - H
-  - {t: J, h: RGUI}
+  - {t: J, h: RCTRL}
   - {t: K, h: RALT}
-  - {t: L, h: RCTRL}
+  - {t: L, h: RGUI}
   - ''''
   - {t: Z, h: LEFT SHIFT}
   - X
@@ -64,7 +64,7 @@ layers:
   - Ctl+`
   - Ctl+B
   - Ctl+Sft+P
-  - {t: ▽, type: trans}
+  - Gui+J
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - Sft+*

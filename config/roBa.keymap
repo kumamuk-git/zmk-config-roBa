@@ -221,7 +221,7 @@
         default_layer {
             bindings = <
 &kp Q                       &kp W      &kp E   &kp R         &kp T                                                  &kp Y        &kp U  &kp I      &kp O    &kp P
-&kp A                       &hml LCTRL S  &hml LALT D  &hml LGUI F  &kp G       &kp RC(SLASH)               &kp MINUS      &kp H        &hmr RGUI J  &hmr RALT K  &hmr RCTRL L  &kp SQT
+&kp A                       &hml LGUI S  &hml LALT D  &hml LCTRL F  &kp G       &kp RC(SLASH)               &kp MINUS      &kp H        &hmr RCTRL J  &hmr RALT K  &hmr RGUI L  &kp SQT
 &mt LEFT_SHIFT Z            &kp X         &kp C        &kp V        &kp B       &kp COLON                   &kp SEMICOLON  &kp N        &kp M        &kp COMMA    &kp DOT       &mt RSHFT SLASH
 &mt LC(LS(X)) LEFT_CONTROL  &kp LC(R)  &trans  &kp LEFT_GUI  &layer3or4  &lt_to_layer_0 2 SPACE      &kp BACKSPACE  &lt 1 ENTER                             &mo 4
             >;
@@ -232,7 +232,7 @@
         numlayer {
             bindings = <
 &kp LBKT      &kp N7  &kp N8  &kp N9      &kp RBKT                                         &kp K_MUTE  &kp LC(MINUS)  &kp C_VOL_DN  &kp C_VOL_UP  &kp LC(EQUAL)
-&kp LS(PLUS)  &kp N4  &kp N5  &kp N6      &kp EQUAL  &kp LG(LC(E))      &kp LC(GRAVE)  &kp LC(B)   &kp LC(LS(P))  &trans        &trans        &trans
+&kp LS(PLUS)  &kp N4  &kp N5  &kp N6      &kp EQUAL  &kp LG(LC(E))      &kp LC(GRAVE)  &kp LC(B)   &kp LC(LS(P))  &kp LG(J)       &trans        &trans
 &kp LS(STAR)  &kp N1  &kp N2  &kp N3      &kp BSLH   &trans                 &kp LC(C)      &kp LC(L)   &kp LC(BSLH)   &trans        &trans        &trans
 &trans        &trans  &trans  &kp PERIOD  &kp N0     &kp MINUS              &trans         &trans                                                 &trans
             >;
