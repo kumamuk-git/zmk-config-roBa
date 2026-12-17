@@ -261,7 +261,7 @@
         funlayer {
             bindings = <
 &kp F12      &kp F12  &kp F7  &kp F8  &kp F9                                         &bt BT_SEL 0   &bt BT_SEL 1  &bt BT_SEL 2  &bt BT_SEL 3  &bt BT_SEL 4
-&kp F11      &kp F11  &kp F4  &kp F5  &kp F6  &kp PRINT                 &trans       &trans         &trans        &trans        &trans        &bt BT_CLR_ALL
+&kp F11      &kp F11  &kp F4  &kp F5  &kp F6  &kp PSCRN                 &trans       &trans         &trans        &trans        &trans        &bt BT_CLR_ALL
 &bt BT_CLR   &kp F10  &kp F1  &kp F2  &kp F3  &kp LG(LC(C))      &bootloader  &trans         &trans        &trans        &trans        &bt BT_CLR
 &bootloader  &trans   &trans  &trans  &trans  &trans                    &trans       &kp LG(LC(L))                                            &trans
             >;
@@ -271,7 +271,7 @@
             bindings = <
 &trans  &trans  &trans  &trans  &trans                      &trans                &kp LG(LS(TAB))       &kp LG(LC(TAB))     &kp LG(TAB)    &trans
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &kp LG(LC(C))         &mkp MB1              &mkp MB3            &mkp MB2       &trans
-&trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                &kp PRINT             &kp LA(LEFT_ARROW)  &kp LA(RIGHT)  &trans
+&trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                &kp PSCRN             &kp LA(LEFT_ARROW)  &kp LA(RIGHT)  &trans
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                                                                         &trans
             >;
         };

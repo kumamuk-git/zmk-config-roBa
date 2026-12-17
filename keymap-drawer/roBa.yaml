@@ -192,7 +192,7 @@ layers:
   - F4
   - F5
   - F6
-  - PRINT
+  - PSCRN
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -251,7 +251,7 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - PRINT
+  - PSCRN
   - Alt+LEFT ARROW
   - Alt+RIGHT
   - {t: ▽, type: trans}
