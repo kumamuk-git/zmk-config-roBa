@@ -16,7 +16,7 @@ layers:
   - {t: D, h: LALT}
   - {t: F, h: LGUI}
   - G
-  - Gui+/
+  - Ctl+/
   - '-'
   - H
   - {t: J, h: RGUI}
@@ -35,7 +35,7 @@ layers:
   - ','
   - .
   - {t: /, h: RSHFT}
-  - {t: LEFT CONTROL, h: Gui+Sft+X}
+  - {t: LEFT CONTROL, h: Ctl+Sft+X}
   - Ctl+R
   - {t: ▽, type: trans}
   - LEFT GUI
@@ -51,19 +51,19 @@ layers:
   - '9'
   - ']'
   - MUTE
-  - Gui+-
+  - Ctl+-
   - VOL DN
   - VOL UP
-  - Gui+=
+  - Ctl+=
   - Sft++
   - '4'
   - '5'
   - '6'
   - '='
-  - Gui+Ctl+SPACE
+  - Gui+Ctl+E
   - Ctl+`
-  - Gui+B
-  - Gui+Sft+P
+  - Ctl+B
+  - Ctl+Sft+P
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -75,7 +75,7 @@ layers:
   - {t: ▽, type: trans}
   - Ctl+C
   - Ctl+L
-  - Gui+\
+  - Ctl+\
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -134,15 +134,15 @@ layers:
   - {t: ▽, type: trans}
   navlayer:
   - ESCAPE
-  - Sft+Gui+`
+  - Sft+Alt+TAB
   - Ctl+Sft+TAB
   - Ctl+TAB
-  - Gui+`
-  - Gui+Z
+  - Alt+TAB
+  - Ctl+Z
   - Gui+C
   - Gui+V
-  - Gui+Z
-  - Sft+Gui+Z
+  - Ctl+Z
+  - Ctl+Sft+Z
   - LEFT GUI
   - LEFT ALT
   - LEFT SHIFT
@@ -157,12 +157,12 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Gui+Alt+ESCAPE
-  - Gui+SPACE
+  - Gui+W
+  - Gui+Alt+SPACE
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Gui+UP
+  - Ctl+HOME
   - PG DN
   - PG UP
   - END
@@ -192,7 +192,7 @@ layers:
   - F4
   - F5
   - F6
-  - Gui+Sft+4
+  - PRINT
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -204,7 +204,7 @@ layers:
   - F1
   - F2
   - F3
-  - Gui+Sft+3
+  - Gui+Ctl+C
   - '&bootloader'
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -218,7 +218,7 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Gui+Ctl+Q
+  - Gui+Ctl+L
   - {type: held}
   MOUSE:
   - {t: ▽, type: trans}
@@ -227,9 +227,9 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Ctl+LEFT
-  - Ctl+UP ARROW
-  - Ctl+RIGHT
+  - Gui+Sft+TAB
+  - Gui+Ctl+TAB
+  - Gui+TAB
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -238,7 +238,7 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Gui+Sft+2
+  - Gui+Ctl+C
   - '&mkp MB1'
   - '&mkp MB3'
   - '&mkp MB2'
@@ -251,9 +251,9 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - Gui+Sft+4
-  - Gui+LEFT ARROW
-  - Gui+RIGHT
+  - PRINT
+  - Alt+LEFT ARROW
+  - Alt+RIGHT
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -352,8 +352,8 @@ combos:
 - p: [17, 18]
   k: '~'
 - p: [26, 25, 24]
-  k: Gui+Sft+V
+  k: Ctl+Sft+V
 - p: [15, 14]
-  k: Gui+Z
+  k: Ctl+Z
 - p: [27, 26]
-  k: Gui+Sft+Z
+  k: Ctl+Sft+Z

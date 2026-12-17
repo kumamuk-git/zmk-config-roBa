@@ -145,17 +145,17 @@
         };
 
         paste-without-formatting {
-            bindings = <&kp LG(LS(V))>;
+            bindings = <&kp LC(LS(V))>;
             key-positions = <26 25 24>;
         };
 
         undo {
-            bindings = <&kp LG(Z)>;
+            bindings = <&kp LC(Z)>;
             key-positions = <15 14>;
         };
 
         redo {
-            bindings = <&kp LG(LS(Z))>;
+            bindings = <&kp LC(LS(Z))>;
             key-positions = <27 26>;
         };
     };
@@ -221,9 +221,9 @@
         default_layer {
             bindings = <
 &kp Q                       &kp W      &kp E   &kp R         &kp T                                                  &kp Y        &kp U  &kp I      &kp O    &kp P
-&kp A                       &hml LCTRL S  &hml LALT D  &hml LGUI F  &kp G       &kp RG(SLASH)               &kp MINUS      &kp H        &hmr RGUI J  &hmr RALT K  &hmr RCTRL L  &kp SQT
+&kp A                       &hml LCTRL S  &hml LALT D  &hml LGUI F  &kp G       &kp RC(SLASH)               &kp MINUS      &kp H        &hmr RGUI J  &hmr RALT K  &hmr RCTRL L  &kp SQT
 &mt LEFT_SHIFT Z            &kp X         &kp C        &kp V        &kp B       &kp COLON                   &kp SEMICOLON  &kp N        &kp M        &kp COMMA    &kp DOT       &mt RSHFT SLASH
-&mt LG(LS(X)) LEFT_CONTROL  &kp LC(R)  &trans  &kp LEFT_GUI  &layer3or4  &lt_to_layer_0 2 SPACE      &kp BACKSPACE  &lt 1 ENTER                             &mo 4
+&mt LC(LS(X)) LEFT_CONTROL  &kp LC(R)  &trans  &kp LEFT_GUI  &layer3or4  &lt_to_layer_0 2 SPACE      &kp BACKSPACE  &lt 1 ENTER                             &mo 4
             >;
 
             sensor-bindings = <&inc_dec_kp PG_UP PAGE_DOWN>;
@@ -231,9 +231,9 @@
 
         numlayer {
             bindings = <
-&kp LBKT      &kp N7  &kp N8  &kp N9      &kp RBKT                                         &kp K_MUTE  &kp LG(MINUS)  &kp C_VOL_DN  &kp C_VOL_UP  &kp LG(EQUAL)
-&kp LS(PLUS)  &kp N4  &kp N5  &kp N6      &kp EQUAL  &kp LG(LC(SPACE))      &kp LC(GRAVE)  &kp LG(B)   &kp LG(LS(P))  &trans        &trans        &trans
-&kp LS(STAR)  &kp N1  &kp N2  &kp N3      &kp BSLH   &trans                 &kp LC(C)      &kp LC(L)   &kp LG(BSLH)   &trans        &trans        &trans
+&kp LBKT      &kp N7  &kp N8  &kp N9      &kp RBKT                                         &kp K_MUTE  &kp LC(MINUS)  &kp C_VOL_DN  &kp C_VOL_UP  &kp LC(EQUAL)
+&kp LS(PLUS)  &kp N4  &kp N5  &kp N6      &kp EQUAL  &kp LG(LC(E))      &kp LC(GRAVE)  &kp LC(B)   &kp LC(LS(P))  &trans        &trans        &trans
+&kp LS(STAR)  &kp N1  &kp N2  &kp N3      &kp BSLH   &trans                 &kp LC(C)      &kp LC(L)   &kp LC(BSLH)   &trans        &trans        &trans
 &trans        &trans  &trans  &kp PERIOD  &kp N0     &kp MINUS              &trans         &trans                                                 &trans
             >;
         };
@@ -249,9 +249,9 @@
 
         navlayer {
             bindings = <
-&kp ESCAPE    &kp LS(LG(GRAVE))  &kp LC(LS(TAB))     &kp LC(TAB)       &kp LG(GRAVE)                          &kp LG(Z)   &kp LG(C)  &kp LG(V)  &kp LG(Z)  &kp LS(LG(Z))
+&kp ESCAPE    &kp LS(LA(TAB))  &kp LC(LS(TAB))     &kp LC(TAB)       &kp LA(TAB)                          &kp LC(Z)   &kp LG(C)  &kp LG(V)  &kp LC(Z)  &kp LC(LS(Z))
 &kp LEFT_GUI  &kp LEFT_ALT       &kp LEFT_SHIFT      &kp LEFT_CONTROL  &kp LEFT_ALT   &trans      &trans      &kp LEFT    &kp DOWN   &kp UP     &kp RIGHT  &trans
-&trans        &trans             &kp LG(LA(ESCAPE))  &kp LG(SPACE)     &trans         &trans      &trans      &kp LG(UP)  &kp PG_DN  &kp PG_UP  &kp END    &trans
+&trans        &trans             &kp LG(W)  &kp LG(LA(SPACE))     &trans         &trans      &trans      &kp LC(HOME)  &kp PG_DN  &kp PG_UP  &kp END    &trans
 &trans        &trans             &trans              &trans            &trans         &trans      &kp DELETE  &trans                                       &trans
             >;
 
@@ -261,17 +261,17 @@
         funlayer {
             bindings = <
 &kp F12      &kp F12  &kp F7  &kp F8  &kp F9                                         &bt BT_SEL 0   &bt BT_SEL 1  &bt BT_SEL 2  &bt BT_SEL 3  &bt BT_SEL 4
-&kp F11      &kp F11  &kp F4  &kp F5  &kp F6  &kp LG(LS(NUMBER_4))      &trans       &trans         &trans        &trans        &trans        &bt BT_CLR_ALL
-&bt BT_CLR   &kp F10  &kp F1  &kp F2  &kp F3  &kp LG(LS(NUMBER_3))      &bootloader  &trans         &trans        &trans        &trans        &bt BT_CLR
-&bootloader  &trans   &trans  &trans  &trans  &trans                    &trans       &kp LG(LC(Q))                                            &trans
+&kp F11      &kp F11  &kp F4  &kp F5  &kp F6  &kp PRINT                 &trans       &trans         &trans        &trans        &trans        &bt BT_CLR_ALL
+&bt BT_CLR   &kp F10  &kp F1  &kp F2  &kp F3  &kp LG(LC(C))      &bootloader  &trans         &trans        &trans        &trans        &bt BT_CLR
+&bootloader  &trans   &trans  &trans  &trans  &trans                    &trans       &kp LG(LC(L))                                            &trans
             >;
         };
 
         MOUSE {
             bindings = <
-&trans  &trans  &trans  &trans  &trans                      &trans                &kp LC(LEFT)          &kp LC(UP_ARROW)    &kp LC(RIGHT)  &trans
-&trans  &trans  &trans  &trans  &trans  &trans      &trans  &kp LG(LS(NUMBER_2))  &mkp MB1              &mkp MB3            &mkp MB2       &trans
-&trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                &kp LG(LS(NUMBER_4))  &kp LG(LEFT_ARROW)  &kp LG(RIGHT)  &trans
+&trans  &trans  &trans  &trans  &trans                      &trans                &kp LG(LS(TAB))       &kp LG(LC(TAB))     &kp LG(TAB)    &trans
+&trans  &trans  &trans  &trans  &trans  &trans      &trans  &kp LG(LC(C))         &mkp MB1              &mkp MB3            &mkp MB2       &trans
+&trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                &kp PRINT             &kp LA(LEFT_ARROW)  &kp LA(RIGHT)  &trans
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                                                                         &trans
             >;
         };
