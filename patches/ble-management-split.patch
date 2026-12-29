@@ -1,0 +1,20 @@
+diff --git a/src/studio/ble_management_handler.c b/src/studio/ble_management_handler.c
+--- a/src/studio/ble_management_handler.c
++++ b/src/studio/ble_management_handler.c
+@@ -496,14 +496,9 @@ static int handle_forget_split_bond_request(
+     zmk_ble_management_ForgetSplitBondResponse result =
+         zmk_ble_management_ForgetSplitBondResponse_init_zero;
+ 
+-#if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE)
+-    // Clear all bonds to reset split connection
+-    zmk_ble_clear_all_bonds();
+-    result.success = true;
+-#else
+-    LOG_WRN("Split BLE not enabled");
++    // ZMK's clear-all API forgets hosts, not the split peer.
++    LOG_WRN("Forgetting the split peer is unsupported");
+     result.success = false;
+-#endif
+ 
+     resp->which_response_type =
+         zmk_ble_management_Response_forget_split_bond_tag;

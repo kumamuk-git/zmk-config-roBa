@@ -1,0 +1,47 @@
+diff --git a/src/test/fast_keymap_rpc_test.c b/src/test/fast_keymap_rpc_test.c
+index 5dde835..122b400 100644
+--- a/src/test/fast_keymap_rpc_test.c
++++ b/src/test/fast_keymap_rpc_test.c
+@@ -2097,6 +2097,20 @@ static int test_get_pending(void) {
+         return -EINVAL;
+     }
+ 
++    if (zmk_keymap_save_changes() < 0 || !call_get_pending(&after) ||
++        pending_layer_has_position(find_pending_layer(&after, edit_layer), edit_pos)) {
++        LOG_ERR("failed to clear pending on save");
++        return -EINVAL;
++    }
++    new_binding.param1 = 0xABCE;
++    if (zmk_keymap_set_layer_binding_at_idx(edit_layer, edit_pos, new_binding) < 0 ||
++        zmk_keymap_discard_changes() < 0 || !call_get_pending(&after) ||
++        pending_layer_has_position(find_pending_layer(&after, edit_layer), edit_pos) ||
++        zmk_keymap_get_layer_binding_at_idx(edit_layer, edit_pos)->param1 != 0xABCD) {
++        LOG_ERR("failed to reload saved binding on discard");
++        return -EINVAL;
++    }
++    LOG_INF("PASS: roBa save/discard");
+     LOG_INF("PASS: fast_keymap_get_pending");
+     return 0;
+ #endif /* CONFIG_ZMK_KEYMAP_SETTINGS_STORAGE */
+--- a/tests/studio/native_sim.conf
++++ b/tests/studio/native_sim.conf
+@@ -5,7 +5,10 @@
+ CONFIG_ZMK_LOG_LEVEL_DBG=y
+ 
+ CONFIG_ZMK_STUDIO=y
+-CONFIG_SETTINGS_CUSTOM=y
++CONFIG_FLASH=y
++CONFIG_FLASH_MAP=y
++CONFIG_NVS=y
++CONFIG_SETTINGS_NVS=y
+ CONFIG_ZMK_FAST_KEYMAP=y
+ CONFIG_ZMK_FAST_KEYMAP_STUDIO_RPC=y
+ CONFIG_ZMK_FAST_KEYMAP_STUDIO_RPC_TEST=y
+--- a/tests/studio/keycode_events.snapshot
++++ b/tests/studio/keycode_events.snapshot
+@@ -10,4 +10,5 @@
+ PASS: fast_keymap_identifier
+ PASS: fast_keymap_dedup_and_cache_values
+ PASS: fast_keymap_edited_diff_and_default
++PASS: roBa save/discard
+ PASS: fast_keymap_get_pending

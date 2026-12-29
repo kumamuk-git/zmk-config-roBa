@@ -84,7 +84,7 @@
 
     kscan0: kscan {
         compatible = "zmk,kscan-gpio-matrix";
-        label = "KSCAN";
+        wakeup-source;
         diode-direction = "col2row";
             row-gpios
                 = <&xiao_d 1 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>
@@ -117,6 +117,12 @@
         status = "disabled";
     };
 };
+
+&uicr { nfct-pins-as-gpios; };
+
+// D4/D5 and D8-D10 are used by the matrix, encoder or trackball.
+&xiao_i2c { status = "disabled"; };
+&xiao_spi { status = "disabled"; };
 
 &spi0 {
     status = "disabled";

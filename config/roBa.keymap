@@ -1,4 +1,6 @@
 #include <behaviors.dtsi>
+#include <behaviors/runtime-sensor-rotate.dtsi>
+#include <behaviors/runtime_macro.dtsi>
 #include <dt-bindings/zmk/bt.h>
 #include <dt-bindings/zmk/keys.h>
 #include <dt-bindings/zmk/pointing.h>
@@ -8,49 +10,65 @@
     quick-tap-ms = <0>;
 };
 
-&trackball {
-    automouse-layer = <4>;
-    scroll-layers = <5>;
+#include <input/processors.dtsi>
+#include <input/processors/runtime-input-processor.dtsi>
 
-    // arrows {
-    //     layers = <3>;
-    //     bindings =
-    //         <&kp RIGHT_ARROW>,
-    //         <&kp LEFT_ARROW>,
-    //         <&kp UP_ARROW>,
-    //         <&kp DOWN_ARROW>;
+&mouse_runtime_input_processor {
+    temp-layer-enabled;
+    temp-layer = <4>;
+    temp-layer-activation-delay-ms = <0>;
+    temp-layer-deactivation-delay-ms = <700>;
+};
 
-    //     tick = <10>;
-    //     wait-ms = <5>;
-    //     tap-ms = <5>;
-    // };
+&scroll_runtime_input_processor {
+    scale-divisor = <16>;
+    y-invert;
+};
+
+&trackball_listener {
+    input-processors = <&mouse_runtime_input_processor>;
+
+    // Layer 6 takes precedence over scroll when both are held.
+    system {
+        layers = <6>;
+        input-processors = <&mouse_runtime_input_processor>;
+    };
+    scroll {
+        layers = <5>;
+        input-processors = <&zip_xy_to_scroll_mapper &scroll_runtime_input_processor>;
+    };
 };
 
 / {
     combos {
-        compatible = "zmk,combos";
+        compatible = "cormoran,runtime-combo-defaults";
 
         tab {
+            slot = <0>;
             bindings = <&kp TAB>;
             key-positions = <11 12>;
         };
 
         shift_tab {
+            slot = <1>;
             bindings = <&kp LS(TAB)>;
             key-positions = <12 13>;
         };
 
         muhennkann {
+            slot = <2>;
             bindings = <&to_layer_0 INT_MUHENKAN>;
             key-positions = <11 10>;
         };
 
         double_quotation {
+            slot = <3>;
             bindings = <&kp DOUBLE_QUOTES>;
             key-positions = <20 21>;
         };
 
         eq {
+            slot = <4>;
             bindings = <&kp EQUAL>;
             key-positions = <24 25>;
         };
@@ -66,6 +84,20 @@
     };
 
     behaviors {
+        rsr_page: rsr_page {
+            compatible = "zmk,behavior-runtime-sensor-rotate";
+            #sensor-binding-cells = <0>;
+            cw-binding = <&kp PG_UP>;
+            ccw-binding = <&kp PAGE_DOWN>;
+        };
+
+        rsr_tab: rsr_tab {
+            compatible = "zmk,behavior-runtime-sensor-rotate";
+            #sensor-binding-cells = <0>;
+            cw-binding = <&kp LC(PAGE_UP)>;
+            ccw-binding = <&kp LC(PAGE_DOWN)>;
+        };
+
         lt_to_layer_0: lt_to_layer_0 {
             compatible = "zmk,behavior-hold-tap";
             label = "LAYER_TAP_TO_0";
@@ -87,7 +119,7 @@
 &kp LCTRL         &kp LEFT_WIN  &kp LEFT_ALT  &lt_to_layer_0 6 INT_HENKAN  &lt 2 SPACE  &lt_to_layer_0 3 INT_MUHENKAN      &kp BACKSPACE  &lt 1 ENTER                             &kp DEL
             >;
 
-            sensor-bindings = <&inc_dec_kp PG_UP PAGE_DOWN>;
+            sensor-bindings = <&rsr_page>;
         };
 
         FUNCTION {
@@ -97,6 +129,8 @@
 &trans  &trans  &trans  &trans  &trans  &trans      &trans   &trans  &trans  &trans  &trans  &kp F11
 &trans  &trans  &trans  &trans  &trans  &trans      &trans   &trans                          &kp F12
             >;
+
+            sensor-bindings = <&rsr_trans>;
         };
 
         NUM {
@@ -106,6 +140,8 @@
 &mt LEFT_SHIFT KP_NUMBER_0  &kp KP_NUMBER_1  &kp KP_NUMBER_2  &kp KP_NUMBER_3  &kp PERIOD    &kp EQUAL                    &trans          &kp LEFT_BRACKET  &kp RIGHT_BRACKET  &kp LEFT_BRACE  &kp RIGHT_BRACE       &kp BACKSLASH
 &trans                      &trans           &trans           &trans           &trans        &trans                       &trans          &trans                                                                     &kp PIPE
             >;
+
+            sensor-bindings = <&rsr_trans>;
         };
 
         ARROW {
@@ -116,7 +152,7 @@
 &trans          &trans                  &trans          &trans                   &trans   &trans      &trans  &trans                          &trans
             >;
 
-            sensor-bindings = <&inc_dec_kp LC(PAGE_UP) LC(PAGE_DOWN)>;
+            sensor-bindings = <&rsr_tab>;
         };
 
         MOUSE {
@@ -126,6 +162,8 @@
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans  &trans    &trans    &trans    &trans
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                                &trans
             >;
+
+            sensor-bindings = <&rsr_trans>;
         };
 
         SCROLL {
@@ -135,15 +173,31 @@
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans  &trans  &trans  &trans  &trans
 &trans  &trans  &trans  &trans  &trans  &trans      &trans  &trans                          &trans
             >;
+
+            sensor-bindings = <&rsr_trans>;
         };
 
-        layer_6 {
+        BT {
+            display-name = "BT";
             bindings = <
-&trans  &trans        &trans        &trans        &trans                           &bt BT_SEL 0  &bt BT_SEL 1  &bt BT_SEL 2  &bt BT_SEL 3  &bt BT_SEL 4
-&trans  &trans        &trans        &trans        &trans  &trans      &trans       &trans        &trans        &trans        &trans        &trans
-&trans  &kp NUMBER_1  &kp NUMBER_2  &kp NUMBER_3  &trans  &trans      &bootloader  &trans        &trans        &trans        &trans        &bt BT_CLR
-&trans  &trans        &trans        &trans        &trans  &trans      &trans       &trans                                                  &bt BT_CLR_ALL
+&trans  &trans        &trans        &trans          &trans                           &bt BT_SEL 0  &bt BT_SEL 1  &bt BT_SEL 2  &bt BT_SEL 3  &bt BT_SEL 4
+&trans  &trans        &trans        &studio_unlock  &trans  &trans      &trans       &trans        &trans        &trans        &trans        &trans
+&trans  &kp NUMBER_1  &kp NUMBER_2  &kp NUMBER_3    &trans  &trans      &bootloader  &trans        &trans        &trans        &trans        &bt BT_CLR
+&trans  &trans        &trans        &trans          &trans  &trans      &trans       &trans                                                  &bt BT_CLR_ALL
             >;
+
+            sensor-bindings = <&rsr_trans>;
         };
+
+        // Keep layers 0-6 active and let Studio add the remaining slots on demand.
+        layer_7  { status = "reserved"; };
+        layer_8  { status = "reserved"; };
+        layer_9  { status = "reserved"; };
+        layer_10 { status = "reserved"; };
+        layer_11 { status = "reserved"; };
+        layer_12 { status = "reserved"; };
+        layer_13 { status = "reserved"; };
+        layer_14 { status = "reserved"; };
+        layer_15 { status = "reserved"; };
     };
 };

@@ -1,0 +1,135 @@
+diff --git a/app/include/zmk/ble.h b/app/include/zmk/ble.h
+index 92b2107d..eac0be70 100644
+--- a/app/include/zmk/ble.h
++++ b/app/include/zmk/ble.h
+@@ -44,6 +44,8 @@ int zmk_ble_unpair_all(void);
+ 
+ int zmk_ble_set_device_name(char *name);
+ 
++int zmk_ble_set_directed_advertising(bool enable);
++
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+ int zmk_ble_put_peripheral_addr(const bt_addr_le_t *addr);
+ #endif /* IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) */
+diff --git a/app/src/ble.c b/app/src/ble.c
+index 51b172b9..ef4cb597 100644
+--- a/app/src/ble.c
++++ b/app/src/ble.c
+@@ -61,6 +61,7 @@ enum advertising_type {
+ 
+ static struct zmk_ble_profile profiles[ZMK_BLE_PROFILE_COUNT];
+ static uint8_t active_profile;
++static bool directed_advertising_enabled = false;
+ 
+ #define DEVICE_NAME CONFIG_BT_DEVICE_NAME
+ #define DEVICE_NAME_LEN (sizeof(DEVICE_NAME) - 1)
+@@ -191,6 +192,8 @@ int update_advertising(void) {
+ 
+         // LOG_DBG("Directed advertising to %s", addr_str);
+         // desired_adv = ZMK_ADV_DIR;
++    } else if (directed_advertising_enabled) {
++        desired_adv = ZMK_ADV_CONN; // TODO: Change back to ZMK_ADV_DIR when fixed
+     }
+     LOG_DBG("advertising from %d to %d", advertising_status, desired_adv);
+ 
+@@ -375,6 +378,11 @@ int zmk_ble_set_device_name(char *name) {
+     return update_advertising();
+ }
+ 
++int zmk_ble_set_directed_advertising(bool enable) {
++    directed_advertising_enabled = enable;
++    return update_advertising();
++}
++
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE) && IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+ 
+ int zmk_ble_put_peripheral_addr(const bt_addr_le_t *addr) {
+diff --git a/app/src/split/bluetooth/central.c b/app/src/split/bluetooth/central.c
+index b4b61ce7..3726859d 100644
+--- a/app/src/split/bluetooth/central.c
++++ b/app/src/split/bluetooth/central.c
+@@ -50,10 +50,12 @@ struct peripheral_slot {
+     struct bt_gatt_discover_params discover_params;
+     struct bt_gatt_subscribe_params subscribe_params;
+     struct bt_gatt_subscribe_params sensor_subscribe_params;
++    struct bt_gatt_discover_params sensor_sub_discover_params;
+     struct bt_gatt_discover_params sub_discover_params;
+     uint16_t run_behavior_handle;
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
+     struct bt_gatt_subscribe_params batt_lvl_subscribe_params;
++    struct bt_gatt_discover_params batt_lvl_sub_discover_params;
+     struct bt_gatt_read_params batt_lvl_read_params;
+ #endif /* IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING) */
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS)
+@@ -575,7 +577,7 @@ static uint8_t split_central_chrc_discovery_func(struct bt_conn *conn,
+             slot->discover_params.start_handle = attr->handle + 2;
+             slot->discover_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
+ 
+-            slot->sensor_subscribe_params.disc_params = &slot->sub_discover_params;
++            slot->sensor_subscribe_params.disc_params = &slot->sensor_sub_discover_params;
+             slot->sensor_subscribe_params.end_handle = slot->discover_params.end_handle;
+             slot->sensor_subscribe_params.value_handle = bt_gatt_attr_value_handle(attr);
+             slot->sensor_subscribe_params.notify = split_central_sensor_notify_func;
+@@ -624,7 +626,7 @@ static uint8_t split_central_chrc_discovery_func(struct bt_conn *conn,
+         } else if (!bt_uuid_cmp(((struct bt_gatt_chrc *)attr->user_data)->uuid,
+                                 BT_UUID_BAS_BATTERY_LEVEL)) {
+             LOG_DBG("Found battery level characteristics");
+-            slot->batt_lvl_subscribe_params.disc_params = &slot->sub_discover_params;
++            slot->batt_lvl_subscribe_params.disc_params = &slot->batt_lvl_sub_discover_params;
+             slot->batt_lvl_subscribe_params.end_handle = slot->discover_params.end_handle;
+             slot->batt_lvl_subscribe_params.value_handle = bt_gatt_attr_value_handle(attr);
+             slot->batt_lvl_subscribe_params.notify = split_central_battery_level_notify_func;
+diff --git a/app/src/studio/Kconfig b/app/src/studio/Kconfig
+index 6382b043..9ca980e0 100644
+--- a/app/src/studio/Kconfig
++++ b/app/src/studio/Kconfig
+@@ -29,6 +29,13 @@ config ZMK_STUDIO_LOCK_ON_DISCONNECT
+ 
+ endif
+ 
++config ZMK_STUDIO_LOCK_BLE_DIRECT_ADVERTISING_ON_UNLOCK
++    bool "Enable Directed Advertising on Unlock"
++    default y if ZMK_STUDIO_LOCKING && ZMK_BLE
++    help
++      When enabled, the keyboard will enable directed advertising to active profile
++      during unlock. It's required to detect device from web bluetooth API for some browsers.
++
+ menuconfig ZMK_STUDIO_RPC
+     bool "Remote Procedure Calls (RPC)"
+     select NANOPB
+diff --git a/app/src/studio/core.c b/app/src/studio/core.c
+index fafe0248..5b3b2477 100644
+--- a/app/src/studio/core.c
++++ b/app/src/studio/core.c
+@@ -6,6 +6,10 @@
+ 
+ #include <zmk/studio/core.h>
+ 
++#if IS_ENABLED(CONFIG_ZMK_STUDIO_LOCK_BLE_DIRECT_ADVERTISING_ON_UNLOCK)
++#include <zmk/ble.h>
++#endif
++
+ ZMK_EVENT_IMPL(zmk_studio_core_lock_state_changed);
+ 
+ static enum zmk_studio_core_lock_state state = IS_ENABLED(CONFIG_ZMK_STUDIO_LOCKING)
+@@ -42,9 +46,16 @@ void zmk_studio_core_reschedule_lock_timeout() {}
+ #endif
+ 
+ void zmk_studio_core_unlock() {
++#if IS_ENABLED(CONFIG_ZMK_STUDIO_LOCK_BLE_DIRECT_ADVERTISING_ON_UNLOCK)
++    zmk_ble_set_directed_advertising(true);
++#endif
+     set_state(ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED);
+-
+     zmk_studio_core_reschedule_lock_timeout();
+ }
+ 
+-void zmk_studio_core_lock() { set_state(ZMK_STUDIO_CORE_LOCK_STATE_LOCKED); }
+\ No newline at end of file
++void zmk_studio_core_lock() {
++#if IS_ENABLED(CONFIG_ZMK_STUDIO_LOCK_BLE_DIRECT_ADVERTISING_ON_UNLOCK)
++    zmk_ble_set_directed_advertising(false);
++#endif
++    set_state(ZMK_STUDIO_CORE_LOCK_STATE_LOCKED);
++}
+\ No newline at end of file

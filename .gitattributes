@@ -1,0 +1,4 @@
+*.patch text eol=lf whitespace=-blank-at-eol
+patches/series text eol=lf
+*.sh text eol=lf
+*.py text eol=lf

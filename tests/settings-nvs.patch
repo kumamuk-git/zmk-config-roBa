@@ -1,0 +1,121 @@
+diff --git a/Kconfig b/Kconfig
+index 99043ba..d9e7842 100644
+--- a/Kconfig
++++ b/Kconfig
+@@ -26,3 +26,8 @@ config ZMK_SPLIT_RELAY_EVENT_DATA_LEN
+     depends on ZMK_SPLIT_RELAY_EVENT
+ 
+ endif
++
++# Only used by the native_sim test copy.
++config ROBA_SIMULATE_POWER
++    def_bool y if ARCH_POSIX
++    select HAS_POWEROFF
+diff --git a/src/studio/settings_rpc_handler.c b/src/studio/settings_rpc_handler.c
+index 91d9126..9872faa 100644
+--- a/src/studio/settings_rpc_handler.c
++++ b/src/studio/settings_rpc_handler.c
+@@ -327,3 +327,51 @@ ZMK_SUBSCRIPTION(activity_settings_report_handler,
+                  zmk_activity_settings_report);
+ 
+ #endif  // IS_ENABLED(CONFIG_ZMK_SPLIT_RELAY_EVENT)
++
++#include <zephyr/settings/settings.h>
++#include <zephyr/init.h>
++
++BUILD_ASSERT(IS_ENABLED(CONFIG_ARCH_POSIX), "Simulation only");
++
++/* The simulated board has no power switch. Reaching poweroff is a failure. */
++void z_sys_poweroff(void) { k_panic(); }
++
++static void check_reload(struct k_work *work) {
++    /* Clear RAM and reload NVS before the next delayed save. */
++    zmk_activity_set_idle_ms(0);
++    zmk_activity_set_sleep_ms(0);
++    if (settings_load_subtree("activity") != 0) {
++        return;
++    }
++    printk("roBa NVS read %u %u\n", zmk_activity_get_idle_ms(), zmk_activity_get_sleep_ms());
++}
++static K_WORK_DELAYABLE_DEFINE(reload, check_reload);
++
++static void check_rpc(struct k_work *work) {
++    zmk_settings_GetActivitySettingsRequest get = zmk_settings_GetActivitySettingsRequest_init_zero;
++    zmk_settings_Response result = zmk_settings_Response_init_zero;
++    if (handle_get_activity_settings(&get, &result) ||
++        !result.response_type.get_activity_settings.has_settings) {
++        return;
++    }
++    const zmk_settings_ActivitySettings *s = &result.response_type.get_activity_settings.settings;
++    printk("roBa defaults %u %u\n", s->idle_ms, s->sleep_ms);
++    zmk_settings_SetActivitySettingsRequest req = {
++        .has_settings = true,
++        .settings = {.idle_ms = 12000, .sleep_ms = 300000},
++    };
++    result = (zmk_settings_Response)zmk_settings_Response_init_zero;
++    if (handle_set_activity_settings(&req, &result) ||
++        !result.response_type.set_activity_settings.success) {
++        return;
++    }
++    printk("roBa RPC write %u %u\n", zmk_activity_get_idle_ms(), zmk_activity_get_sleep_ms());
++    k_work_schedule(&reload, K_MSEC(80));
++}
++static K_WORK_DELAYABLE_DEFINE(update_timeouts, check_rpc);
++
++static int test_start(void) {
++    k_work_schedule(&update_timeouts, K_MSEC(30));
++    return 0;
++}
++SYS_INIT(test_start, APPLICATION, 95);
+diff --git a/tests/studio/events.patterns b/tests/studio/events.patterns
+index 2d4f0f2..dc8d9e8 100644
+--- a/tests/studio/events.patterns
++++ b/tests/studio/events.patterns
+@@ -1 +1 @@
+-s/.*custom_subsystem_init:.*Identifier: //p
+\ No newline at end of file
++s/.*roBa /roBa /p
+diff --git a/tests/studio/keycode_events.snapshot b/tests/studio/keycode_events.snapshot
+index f454c92..27112bd 100644
+--- a/tests/studio/keycode_events.snapshot
++++ b/tests/studio/keycode_events.snapshot
+@@ -1 +1,3 @@
+-zmk__settings, Security: Unsecured
+\ No newline at end of file
++roBa defaults 30000 0
++roBa RPC write 12000 300000
++roBa NVS read 12000 300000
+diff --git a/tests/studio/native_posix_64.conf b/tests/studio/native_posix_64.conf
+index 9974a6e..059e982 100644
+--- a/tests/studio/native_posix_64.conf
++++ b/tests/studio/native_posix_64.conf
+@@ -8,3 +8,12 @@ CONFIG_ZMK_STUDIO=y
+ CONFIG_ZMK_SETTINGS_RPC=y
+ CONFIG_ZMK_SETTINGS_RPC_STUDIO=y
+ CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_PRINT_LIST_ON_START=y
++
++CONFIG_FLASH=y
++CONFIG_FLASH_MAP=y
++CONFIG_NVS=y
++CONFIG_SETTINGS_NVS=y
++CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=20
++CONFIG_ZMK_SLEEP=y
++CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=0
++CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096
+diff --git a/tests/test.dtsi b/tests/test.dtsi
+index 7df1ab1..99adfcf 100644
+--- a/tests/test.dtsi
++++ b/tests/test.dtsi
+@@ -43,9 +43,9 @@
+ 
+ &kscan {
+ 	events = <
+-	ZMK_MOCK_PRESS(0,0,10)
++	ZMK_MOCK_PRESS(0,0,200)
+ 	ZMK_MOCK_RELEASE(0,0,10)
+-	ZMK_MOCK_PRESS(0,0,10)
++	ZMK_MOCK_PRESS(0,0,200)
+ 	ZMK_MOCK_RELEASE(0,0,10)
+ 	>;
+ };
+\ No newline at end of file

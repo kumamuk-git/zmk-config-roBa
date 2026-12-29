@@ -1,0 +1,9 @@
+# Local verification records and test output
+/docs/verification.md
+/docs/verification/
+/studio-tests.*/
+/test-results/
+*.log
+
+# Local writing checks
+/.yomiyasu/

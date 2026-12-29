@@ -2,15 +2,61 @@ manifest:
   remotes:
     - name: zmkfirmware
       url-base: https://github.com/zmkfirmware
-    - name: kumamuk-git
-      url-base: https://github.com/kumamuk-git
+    - name: cormoran
+      url-base: https://github.com/cormoran
   projects:
     - name: zmk
       remote: zmkfirmware
-      revision: v0.3-branch
-      import: app/west.yml
-    - name: zmk-pmw3610-driver
-      remote: kumamuk-git
-      revision: main
+      revision: 603bc3c75759ae59ead26d7e772f91157833a2e8
+      import:
+        file: app/west.yml
+        name-blocklist: [zmk-studio-messages]
+    - name: zmk-studio-messages
+      remote: cormoran
+      revision: 89b81d2e587fce807b668dff2a6967a40beef421
+      path: modules/msgs/zmk-studio-messages
+    - name: zmk-driver-pmw3610-with-custom-studio-rpc
+      remote: cormoran
+      revision: 5c34ea0eec246a1c986111417cd779b53144629a
+    - name: zmk-feature-custom-settings
+      remote: cormoran
+      revision: 050c2b736e8bac74c3db14619a4c3f8f1a55d4f4
+    - name: zmk-module-runtime-input-processor
+      remote: cormoran
+      revision: 5a4bccc5bd80b4f1270a985ade5d468701eb2058
+    - name: zmk-feature-runtime-macro
+      remote: cormoran
+      revision: f8a15d176b9caec3c279c637463faa9ba8056f6d
+    - name: zmk-feature-runtime-combo
+      remote: cormoran
+      revision: 05eb97b1cc6f8833cb6ef7f56bd6e84f18990b96
+    - name: zmk-behavior-runtime-sensor-rotate
+      remote: cormoran
+      revision: 8b1125ed676c1f5e14145d217984f33d0ebdcef4
+    - name: zmk-feature-fast-keymap
+      remote: cormoran
+      revision: 21d9af3c2ad694f823ad007b361b091c1e366eee
+    - name: zmk-module-ble-management
+      remote: cormoran
+      revision: 57738cc4fc6ba80e82a7ac57741a0339cb186cd4
+    - name: zmk-feature-os-detection
+      remote: cormoran
+      revision: 3052679f645b8fc1997275c2eaa6b86bdd55ca01
+    # Includes the Studio RPC and per-OS mappings missing from upstream main.
+    - name: zmk-feature-default-layer
+      remote: cormoran
+      revision: 993097c643c999675ceb505c268cd4d78608875d
+    - name: zmk-feature-device-info
+      remote: cormoran
+      revision: 8cedd2dd9f04e19ea5a17b94914dd47a09d8db11
+    - name: zmk-feature-watchdog
+      remote: cormoran
+      revision: ac442b55797c05234e0dd12f7a5718959aa35840
+    - name: zmk-feature-kscan-diagnostics
+      remote: cormoran
+      revision: 1432f7fe0cfe903cd7d3c9931ae6bd6f2e1f328e
+    - name: zmk-module-settings-rpc
+      remote: cormoran
+      revision: 78f86df9e6c5edaf57bef3ccbd7f360cfdf49291
   self:
     path: config
