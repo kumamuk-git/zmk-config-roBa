@@ -1,0 +1,11 @@
+diff --git a/app/src/keymap.c b/app/src/keymap.c
+--- a/app/src/keymap.c
++++ b/app/src/keymap.c
+@@ -659,6 +659,7 @@ static void load_stock_keymap_layer_ordering() {
+     DT_INST_FOREACH_CHILD_STATUS_OKAY(0, KEYMAP_LAYER_ORDER_INIT)
+     while (i < ZMK_KEYMAP_LAYERS_LEN) {
+         keymap_layer_orders[i] = ZMK_KEYMAP_LAYER_ID_INVAL;
++        settings_layer_orders[i] = ZMK_KEYMAP_LAYER_ID_INVAL;
+         i++;
+     }
+ }

@@ -18,10 +18,13 @@
 #
 ---
 include:
- - board: seeeduino_xiao_ble
+ - board: xiao_ble//zmk
    shield: roBa_R
+   artifact-name: roBa_R-seeeduino_xiao_ble-zmk
    snippet: studio-rpc-usb-uart
- - board: seeeduino_xiao_ble
+ - board: xiao_ble//zmk
    shield: roBa_L
- - board: seeeduino_xiao_ble
+   artifact-name: roBa_L-seeeduino_xiao_ble-zmk
+ - board: xiao_ble//zmk
    shield: settings_reset
+   artifact-name: settings_reset-seeeduino_xiao_ble-zmk

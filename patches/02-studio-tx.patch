@@ -1,0 +1,145 @@
+diff --git a/app/src/studio/gatt_rpc_transport.c b/app/src/studio/gatt_rpc_transport.c
+index dff18259..174a6b39 100644
+--- a/app/src/studio/gatt_rpc_transport.c
++++ b/app/src/studio/gatt_rpc_transport.c
+@@ -16,7 +16,6 @@
+ #include <zmk/event_manager.h>
+ #include <zmk/events/ble_active_profile_changed.h>
+ #include <zmk/studio/rpc.h>
+-
+ #include "uuid.h"
+ 
+ #include <zephyr/logging/log.h>
+@@ -151,6 +150,7 @@ static void notif_rpc_tx_cb(struct k_work *work) {
+     if (ring_buf_size_get(tx_buf) > 0) {
+         int ret = k_sem_take(&indicate_sem, K_NO_WAIT);
+         if (ret < 0) {
++            bt_conn_unref(conn);
+             return;
+         }
+ 
+@@ -195,8 +195,22 @@ static void gatt_tx_notify(struct ring_buf *tx_buf, size_t added, bool msg_done,
+ 
+     atomic_t ns = atomic_get(&notify_size);
+ 
+-    if (msg_done || state->pending_notify > ns) {
+-        k_work_submit(&notify_tx_work);
++    if (msg_done || !ring_buf_space_get(tx_buf) || state->pending_notify > ns) {
++        if (k_current_get() == k_work_queue_thread_get(&k_sys_work_q)) {
++            /* We are already running on the system work queue (e.g. a Studio RPC
++             * notification raised from a listener on that queue). Submitting
++             * notify_tx_work here would never run: this thread is busy encoding
++             * the response and blocks in send_response()'s k_sleep() loop
++             * waiting for the TX ring buffer to drain, but the work item that
++             * drains it can only run once this thread yields the queue. That is
++             * a deadlock. Flush directly instead so the first bt_gatt_indicate()
++             * is issued; indicate_cb() then resubmits on the system work queue to
++             * drain the rest asynchronously. */
++            notif_rpc_tx_cb(&notify_tx_work);
++        } else {
++            k_work_submit(&notify_tx_work);
++        }
++
+         state->pending_notify = 0;
+     }
+ }
+diff --git a/app/src/studio/rpc.c b/app/src/studio/rpc.c
+index e79b5568..11460d93 100644
+--- a/app/src/studio/rpc.c
++++ b/app/src/studio/rpc.c
+@@ -122,6 +122,7 @@ struct ring_buf *zmk_rpc_get_tx_buf(void) { return &rpc_tx_buf; }
+ static bool rpc_tx_buffer_write(pb_ostream_t *stream, const uint8_t *buf, size_t count) {
+     void *user_data = stream->state;
+     size_t written = 0;
++    int retries = 0;
+ 
+     bool escape_byte_already_written = false;
+     do {
+@@ -131,9 +132,21 @@ static bool rpc_tx_buffer_write(pb_ostream_t *stream, const uint8_t *buf, size_t
+         uint32_t claim_len = ring_buf_put_claim(&rpc_tx_buf, &write_buf, count - written);
+ 
+         if (claim_len == 0) {
++            if (++retries > 1000) {
++                LOG_ERR("RPC TX stalled");
++                return false;
++            }
++            /* The TX ring buffer is full. Kick the transport to drain it and
++             * free space before we sleep, otherwise we would just spin here
++             * waiting for a flush that nothing else is going to trigger. The
++             * message is not finished, so msg_done is false: transports flush a
++             * full buffer on their own back-pressure threshold. */
++            selected_transport->tx_notify(&rpc_tx_buf, 0, false, user_data);
++            k_sleep(K_MSEC(1));
+             continue;
+         }
+ 
++        retries = 0;
+         int escapes_written = 0;
+         for (int i = 0; i < claim_len && write_idx < claim_len; i++) {
+             uint8_t b = buf[written + i];
+@@ -177,6 +190,7 @@ static pb_ostream_t pb_ostream_for_tx_buf(void *user_data) {
+ }
+ 
+ static int send_response(const zmk_studio_Response *resp) {
++    int err = 0;
+     k_mutex_lock(&rpc_transport_mutex, K_FOREVER);
+ 
+     if (!selected_transport) {
+@@ -188,7 +202,19 @@ static int send_response(const zmk_studio_Response *resp) {
+     pb_ostream_t stream = pb_ostream_for_tx_buf(user_data);
+ 
+     uint8_t framing_byte = FRAMING_SOF;
+-    ring_buf_put(&rpc_tx_buf, &framing_byte, 1);
++    for (int i = 0;; i++) {
++        if (ring_buf_put(&rpc_tx_buf, &framing_byte, 1) == 1) {
++            break;
++        }
++        if (i > 1000) {
++            LOG_ERR("RPC TX buffer full");
++            err = -ENOMEM;
++            goto exit;
++        }
++        /* Drain the TX ring buffer to make room for the framing byte. */
++        selected_transport->tx_notify(&rpc_tx_buf, 0, false, user_data);
++        k_sleep(K_MSEC(1));
++    }
+ 
+     selected_transport->tx_notify(&rpc_tx_buf, 1, false, user_data);
+ 
+@@ -198,18 +224,34 @@ static int send_response(const zmk_studio_Response *resp) {
+     if (!status) {
+ #if !IS_ENABLED(CONFIG_NANOPB_NO_ERRMSG)
+         LOG_ERR("Failed to encode the message %s", stream.errmsg);
++#else
++        LOG_ERR("Failed to encode the message");
+ #endif // !IS_ENABLED(CONFIG_NANOPB_NO_ERRMSG)
++        k_mutex_unlock(&rpc_transport_mutex);
+         return -EINVAL;
+     }
+ 
+     framing_byte = FRAMING_EOF;
+-    ring_buf_put(&rpc_tx_buf, &framing_byte, 1);
++    // If response is large, tx buffer can be full for async transport.
++    for (int i = 0;; i++) {
++        if (ring_buf_put(&rpc_tx_buf, &framing_byte, 1) == 1) {
++            break;
++        }
++        if (i > 1000) {
++            LOG_ERR("RPC TX buffer full");
++            err = -ENOMEM;
++            goto exit;
++        }
++        /* Drain the TX ring buffer to make room for the framing byte. */
++        selected_transport->tx_notify(&rpc_tx_buf, 0, false, user_data);
++        k_sleep(K_MSEC(1));
++    }
+ 
+     selected_transport->tx_notify(&rpc_tx_buf, 1, true, user_data);
+ 
+ exit:
+     k_mutex_unlock(&rpc_transport_mutex);
+-    return 0;
++    return err;
+ }
+ 
+ static void rpc_main(void) {

@@ -1,0 +1,670 @@
+diff --git a/app/CMakeLists.txt b/app/CMakeLists.txt
+index c41153cb..916c7849 100644
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -116,8 +116,10 @@ if (CONFIG_ZMK_STUDIO_RPC)
+ 
+   include(nanopb)
+ 
+-    # Turn off the default nanopb behavior
++  # Turn off the default nanopb behavior
+   set(NANOPB_GENERATE_CPP_STANDALONE OFF)
++  # Required if nanopb is included in other module
++  set(NANOPB_GENERATE_CPP_APPEND_PATH TRUE)
+ 
+   nanopb_generate_cpp(proto_srcs proto_hdrs RELPATH ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}
+                         ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}/proto/zmk/studio.proto
+@@ -125,6 +127,7 @@ if (CONFIG_ZMK_STUDIO_RPC)
+                         ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}/proto/zmk/core.proto
+                         ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}/proto/zmk/behaviors.proto
+                         ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}/proto/zmk/keymap.proto
++                        ${ZEPHYR_ZMK_STUDIO_MESSAGES_MODULE_DIR}/proto/zmk/custom.proto
+   )
+ 
+   target_include_directories(app PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+diff --git a/app/include/linker/zmk-rpc-custom-subsystems.ld b/app/include/linker/zmk-rpc-custom-subsystems.ld
+new file mode 100644
+index 00000000..39927f4a
+--- /dev/null
++++ b/app/include/linker/zmk-rpc-custom-subsystems.ld
+@@ -0,0 +1,9 @@
++/*
++ * Copyright (c) 2026 The ZMK Contributors
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <zephyr/linker/linker-defs.h>
++
++ITERABLE_SECTION_ROM(zmk_rpc_custom_subsystem, 4)
+diff --git a/app/include/zmk/studio/custom.h b/app/include/zmk/studio/custom.h
+new file mode 100644
+index 00000000..ac129fea
+--- /dev/null
++++ b/app/include/zmk/studio/custom.h
+@@ -0,0 +1,166 @@
++/*
++ * Copyright (c) 2026 The ZMK Contributors
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#pragma once
++
++#include <zephyr/types.h>
++#include <stdint.h>
++#include <proto/zmk/custom.pb.h>
++#include <zmk/event_manager.h>
++#include <zmk/studio/rpc.h>
++#include <zephyr/logging/log.h>
++
++struct zmk_studio_custom_notification {
++    uint8_t subsystem_index;
++    // callback to encode payload
++    // Note that as for now, encode is executed within raise_zmk_studio_custom_notification(...)
++    // caller can safely set pointer to local stack variable which remains until
++    // raise_zmk_studio_custom_notification(...) returns.
++    pb_callback_t encode_payload;
++};
++
++ZMK_EVENT_DECLARE(zmk_studio_custom_notification);
++
++/**
++ * Handler function which is called when a custom subsystem CallRequest is received.
++ * @param request The CallRequest received from the studio.
++ * @param encode_response pointer to CallResponse.payload's pb_callback_t.
++ * The handler should set this to a function which encodes the response.
++ *
++ * WARNING: The encoding can be called multiple times to calculate the size
++ * of the payload.
++ *
++ * WARNING: The encoding is executed after returning from this handler, so the pb_callback_t
++ * **cannot use pointer to local stack variables**. Pointer to data segment (global/static variable)
++ * or heap memory should be used. Instead of setting data pointer, the handler can also collect and
++ * build response in encoder function if the operation is light-weight and does not have side
++ * effects.
++ *
++ * NOTE: As for now, the handler is not called in parallel. Next RPC is always processed after
++ * sending response. So the handler can share single global variable as data buffer to use in
++ * encoder function.
++ *
++ * @return true if the request was handled successfully, false if failed.
++ */
++typedef bool(custom_subsystem_handler)(const zmk_custom_CallRequest *request,
++                                       pb_callback_t *encode_response);
++
++struct zmk_rpc_custom_subsystem_meta {
++    char **ui_urls;
++    size_t ui_urls_count;
++    enum zmk_studio_rpc_handler_security security;
++};
++
++struct zmk_rpc_custom_subsystem {
++    char *identifier;
++    struct zmk_rpc_custom_subsystem_meta *meta;
++    custom_subsystem_handler *handler;
++};
++
++/**
++ * Registers a custom RPC subsystem.
++ * @param _identifier Unique identifier string for the custom subsystem.
++ * @param _meta Pointer to zmk_rpc_custom_subsystem_meta struct defining metadata.
++ * @param _handler Function pointer to the handler function for CallRequests.
++ */
++#define ZMK_RPC_CUSTOM_SUBSYSTEM(_identifier, _meta, _handler)                                     \
++    BUILD_ASSERT(sizeof(#_identifier) < CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_IDENTIFIER_MAX_LEN, \
++                 "Identifier too long: " #_identifier);                                            \
++    static bool _handler(const zmk_custom_CallRequest *req, pb_callback_t *res);                   \
++    STRUCT_SECTION_ITERABLE(zmk_rpc_custom_subsystem, zmk_rpc_custom_subsystem_##_identifier) = {  \
++        .identifier = #_identifier,                                                                \
++        .meta = _meta,                                                                             \
++        .handler = _handler,                                                                       \
++    };
++
++/**
++ * Helper macro to define UI URLs array in zmk_rpc_custom_subsystem_meta.
++ * @param ... List of string literals representing UI URLs.
++ */
++#define ZMK_RPC_CUSTOM_SUBSYSTEM_UI_URLS(...)                                                      \
++    .ui_urls = (char *[]){__VA_ARGS__},                                                            \
++    .ui_urls_count =                                                                               \
++        COND_CODE_1(IS_EMPTY(__VA_ARGS__), (0), (UTIL_INC(NUM_VA_ARGS_LESS_1(__VA_ARGS__))))
++
++/**
++ * Function to encode response payload for custom subsystems.
++ * Used in ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER macro.
++ */
++bool zmk_rpc_custom_subsystem_encode_response_payload(pb_ostream_t *stream,
++                                                      const pb_field_t *payload_field,
++                                                      const pb_msgdesc_t *custom_response_msgdesc,
++                                                      void const *custom_response);
++
++/* A generation belongs to the storage, so allocating the same bytes for a
++ * different subsystem invalidates any callbacks left from an earlier call. */
++struct zmk_rpc_custom_storage {
++    void *data;
++    uintptr_t *generation;
++};
++
++struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void);
++
++#if CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE > 0
++#define ZMK_RPC_CUSTOM_CAN_SHARE(type)                                                             \
++    (sizeof(type) <= CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE &&                \
++     __alignof__(type) <= __alignof__(z_max_align_t))
++#else
++#define ZMK_RPC_CUSTOM_CAN_SHARE(type) false
++#endif
++
++/**
++ * Declare storage for a synchronous custom call response. The Studio RPC
++ * thread finishes all sizing/encoding passes before dispatching another call.
++ * The size and alignment check is constant. Shared types never reference
++ * the private buffer, so the compiler can omit it.
++ * Do not use these buffers for notifications or asynchronous work.
++ */
++#define ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(_id, response_type)                               \
++    static response_type zmk_rpc_custom_subsystem_response_buffer_##_id;                           \
++    static inline struct zmk_rpc_custom_storage zmk_rpc_custom_storage_##_id(void) {               \
++        if (ZMK_RPC_CUSTOM_CAN_SHARE(response_type)) {                                             \
++            return zmk_rpc_custom_shared_storage();                                                \
++        }                                                                                          \
++        static uintptr_t generation;                                                               \
++        return (struct zmk_rpc_custom_storage){&zmk_rpc_custom_subsystem_response_buffer_##_id,    \
++                                               &generation};                                       \
++    }                                                                                              \
++    static inline bool zmk_rpc_custom_subsystem_encode_response_##_id(                             \
++        pb_ostream_t *stream, const pb_field_t *payload_field, void *const *arg) {                 \
++        struct zmk_rpc_custom_storage storage = zmk_rpc_custom_storage_##_id();                    \
++        if (!storage.data || (uintptr_t) * arg != *storage.generation) {                           \
++            return false;                                                                          \
++        }                                                                                          \
++        return zmk_rpc_custom_subsystem_encode_response_payload(                                   \
++            stream, payload_field, response_type##_fields, storage.data);                          \
++    }                                                                                              \
++                                                                                                   \
++    static inline response_type *zmk_rpc_custom_subsystem_response_buffer_allocate_##_id(          \
++        pb_callback_t *encode_response) {                                                          \
++        struct zmk_rpc_custom_storage storage = zmk_rpc_custom_storage_##_id();                    \
++        if (!storage.data) {                                                                       \
++            return NULL;                                                                           \
++        }                                                                                          \
++        response_type *response = storage.data;                                                    \
++        *response = (response_type)response_type##_init_zero;                                      \
++        encode_response->funcs.encode = zmk_rpc_custom_subsystem_encode_response_##_id;            \
++        encode_response->arg = (void *)++*storage.generation;                                      \
++        return response;                                                                           \
++    }
++
++/**
++ * Helper macro to allocate response buffer for custom subsystems.
++ * @param _subsystem_identifier Unique identifier string for the custom subsystem.
++ * @param encode_response Pointer to pb_callback_t to be set for encoding response.
++ *                        custom_subsystem_handler#encode_response should be passed here.
++ * @return Pointer to the response, or NULL if shared storage is requested from an
++ * ISR or outside the Studio RPC thread. This misuse also triggers a debug assertion.
++ * Check the result before writing the response and return false on failure.
++ * @note ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(_subsystem_identifier, response_type) is required
++ * before using this macro.
++ */
++#define ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE(_subsystem_identifier, encode_response)  \
++    zmk_rpc_custom_subsystem_response_buffer_allocate_##_subsystem_identifier(encode_response)
+diff --git a/app/src/studio/CMakeLists.txt b/app/src/studio/CMakeLists.txt
+index a8417dd7..94dd792d 100644
+--- a/app/src/studio/CMakeLists.txt
++++ b/app/src/studio/CMakeLists.txt
+@@ -6,6 +6,7 @@ zephyr_linker_sources(SECTIONS ../../include/linker/zmk-rpc-subsystem-handlers.l
+ zephyr_linker_sources(SECTIONS ../../include/linker/zmk-rpc-subsystem-settings-reset.ld)
+ zephyr_linker_sources(SECTIONS ../../include/linker/zmk-rpc-event-mappers.ld)
+ zephyr_linker_sources(SECTIONS ../../include/linker/zmk-rpc-transport.ld)
++zephyr_linker_sources(SECTIONS ../../include/linker/zmk-rpc-custom-subsystems.ld)
+ 
+ target_sources(app PRIVATE msg_framing.c)
+ target_sources(app PRIVATE rpc.c)
+@@ -13,5 +14,14 @@ target_sources(app PRIVATE core.c)
+ target_sources(app PRIVATE behavior_subsystem.c)
+ target_sources(app PRIVATE core_subsystem.c)
+ target_sources(app PRIVATE keymap_subsystem.c)
++target_sources(app PRIVATE custom_subsystem.c)
+ target_sources_ifdef(CONFIG_ZMK_STUDIO_TRANSPORT_UART app PRIVATE uart_rpc_transport.c)
+-target_sources_ifdef(CONFIG_ZMK_STUDIO_TRANSPORT_BLE app PRIVATE gatt_rpc_transport.c)
+\ No newline at end of file
++target_sources_ifdef(CONFIG_ZMK_STUDIO_TRANSPORT_BLE app PRIVATE gatt_rpc_transport.c)
++if(ZMK_TEST_CUSTOM_RESPONSES)
++  set(test_dir ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/studio/custom-response)
++  target_sources(app PRIVATE ${test_dir}/test.c)
++  add_custom_target(check_custom_response_storage ALL
++    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DELF=${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME}
++            -P ${test_dir}/check-storage.cmake
++    DEPENDS ${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME})
++endif()
+diff --git a/app/src/studio/Kconfig b/app/src/studio/Kconfig
+index 1f4da6d3..6382b043 100644
+--- a/app/src/studio/Kconfig
++++ b/app/src/studio/Kconfig
+@@ -109,6 +109,37 @@ config ZMK_STUDIO_RPC_TX_BUF_SIZE
+     int "TX Buffer Size"
+     default 64
+ 
++config ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_PRINT_LIST_ON_START
++    bool "Print Custom Subsystem List on Start"
++    default n
++    help
++      Enable debug logging for custom subsystems on start.
++
++config ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_IDENTIFIER_MAX_LEN
++    int "Custom Subsystem Identifier Max Length"
++    default 32
++
++config ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE
++    int "Shared RAM for custom RPC responses in bytes"
++    default 0
++    range 0 65535
++    help
++      Custom calls run serially on the Studio RPC thread through the final
++      encode pass. Reuse one buffer for response structs that fit. Larger
++      responses keep their dedicated storage. Notifications are independent.
++      Set this to the largest struct size you want to share, for example 768.
++      Use the in-memory size, including padding, not the protobuf wire size.
++      Zero keeps one buffer per subsystem.
++
++config ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_REQUEST_PAYLOAD_MAX_BYTES
++    int "Custom Subsystem Request Payload Max Bytes"
++    default ZMK_STUDIO_RPC_RX_BUF_SIZE
++    help
++      Maximum size of the payload in a custom subsystem request.
++      Defaults to ZMK_STUDIO_RPC_RX_BUF_SIZE so the generated custom subsystem request
++      payload capacity follows the configured RPC RX buffer size unless explicitly
++      overridden.
++
+ endif
+ 
+ endif
+diff --git a/app/src/studio/custom_subsystem.c b/app/src/studio/custom_subsystem.c
+new file mode 100644
+index 00000000..622f50be
+--- /dev/null
++++ b/app/src/studio/custom_subsystem.c
+@@ -0,0 +1,172 @@
++/*
++ * Copyright (c) 2026 The ZMK Contributors
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <zephyr/kernel.h>
++#include <zephyr/logging/log.h>
++LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
++
++#include <string.h>
++#include <zmk/studio/rpc.h>
++#include <zmk/studio/custom.h>
++#include <pb_encode.h>
++
++ZMK_RPC_SUBSYSTEM(custom)
++
++#define CUSTOM_RESPONSE(type, ...) ZMK_RPC_RESPONSE(custom, type, __VA_ARGS__)
++
++ZMK_EVENT_IMPL(zmk_studio_custom_notification);
++
++#if CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE > 0
++extern const k_tid_t studio_rpc_thread;
++
++struct zmk_rpc_custom_storage zmk_rpc_custom_shared_storage(void) {
++    if (k_is_in_isr() || k_current_get() != studio_rpc_thread) {
++        LOG_ERR("Shared response accessed outside the Studio RPC thread");
++        __ASSERT_NO_MSG(false);
++        return (struct zmk_rpc_custom_storage){0};
++    }
++
++    static uint8_t
++        shared_response[CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE] __aligned(
++            __alignof__(z_max_align_t));
++    static uintptr_t generation;
++    return (struct zmk_rpc_custom_storage){shared_response, &generation};
++}
++#endif
++
++bool zmk_rpc_custom_subsystem_encode_response_payload(pb_ostream_t *stream,
++                                                      const pb_field_t *payload_field,
++                                                      const pb_msgdesc_t *custom_response_msgdesc,
++                                                      void const *custom_response) {
++    if (!pb_encode_tag_for_field(stream, payload_field)) {
++        return false;
++    }
++
++    size_t size;
++    if (!pb_get_encoded_size(&size, custom_response_msgdesc, custom_response)) {
++        LOG_WRN("Failed to get encoded size for custom response");
++        return false;
++    }
++
++    LOG_DBG("Encoding custom response of size %d", (int)size);
++
++    if (!pb_encode_varint(stream, size)) {
++        return false;
++    }
++
++    return pb_encode(stream, custom_response_msgdesc, custom_response);
++}
++
++static bool list_custom_subsystems_encode_ui_urls(pb_ostream_t *stream, const pb_field_t *field,
++                                                  void *const *arg) {
++    const struct zmk_rpc_custom_subsystem_meta *meta = (struct zmk_rpc_custom_subsystem_meta *)*arg;
++    for (size_t i = 0; i < meta->ui_urls_count; i++) {
++        if (!pb_encode_tag_for_field(stream, field)) {
++            return false;
++        }
++        if (!pb_encode_string(stream, meta->ui_urls[i], strlen(meta->ui_urls[i]))) {
++            return false;
++        }
++    }
++    return true;
++}
++
++static bool list_custom_subsystems_encode_subsystems(pb_ostream_t *stream, const pb_field_t *field,
++                                                     void *const *arg) {
++    size_t subsystem_count;
++    STRUCT_SECTION_COUNT(zmk_rpc_custom_subsystem, &subsystem_count);
++
++    for (size_t i = 0; i < subsystem_count; i++) {
++        struct zmk_rpc_custom_subsystem *custom_subsys;
++        STRUCT_SECTION_GET(zmk_rpc_custom_subsystem, i, &custom_subsys);
++        zmk_custom_CustomSubsystemInfo subsystem_info = zmk_custom_CustomSubsystemInfo_init_zero;
++        subsystem_info.index = i;
++        strncpy(subsystem_info.identifier, custom_subsys->identifier,
++                CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_IDENTIFIER_MAX_LEN);
++        subsystem_info.ui_url.funcs.encode = list_custom_subsystems_encode_ui_urls;
++        subsystem_info.ui_url.arg = (void *)custom_subsys->meta;
++        if (!pb_encode_tag_for_field(stream, field)) {
++            return false;
++        }
++        if (!pb_encode_submessage(stream, &zmk_custom_CustomSubsystemInfo_msg, &subsystem_info)) {
++            return false;
++        }
++    }
++    return true;
++}
++
++static zmk_studio_Response list_custom_subsystems(const zmk_studio_Request *req) {
++    LOG_DBG("");
++    zmk_custom_ListCustomSubsystemResponse result =
++        zmk_custom_ListCustomSubsystemResponse_init_zero;
++    result.subsystems.funcs.encode = list_custom_subsystems_encode_subsystems;
++    return CUSTOM_RESPONSE(list_custom_subsystems, result);
++}
++
++static zmk_studio_Response call(const zmk_studio_Request *req) {
++    const zmk_custom_CallRequest *request = &req->subsystem.custom.request_type.call;
++    { // validate service index
++        size_t subsystem_count;
++        STRUCT_SECTION_COUNT(zmk_rpc_custom_subsystem, &subsystem_count);
++        if (request->subsystem_index >= subsystem_count) {
++            LOG_ERR("Invalid subsystem index: %d", request->subsystem_index);
++            return ZMK_RPC_RESPONSE(meta, simple_error, zmk_meta_ErrorConditions_RPC_NOT_FOUND);
++        }
++    }
++    struct zmk_rpc_custom_subsystem *custom_subsys;
++    STRUCT_SECTION_GET(zmk_rpc_custom_subsystem, request->subsystem_index, &custom_subsys);
++    if (custom_subsys->meta->security == ZMK_STUDIO_RPC_HANDLER_SECURED &&
++        zmk_studio_core_get_lock_state() != ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED) {
++        return ZMK_RPC_RESPONSE(meta, simple_error, zmk_meta_ErrorConditions_UNLOCK_REQUIRED);
++    }
++    custom_subsystem_handler *handler = custom_subsys->handler;
++    if (handler) {
++        zmk_custom_CallResponse response = zmk_custom_CallResponse_init_zero;
++        if (handler(request, &response.payload)) {
++            response.subsystem_index = request->subsystem_index;
++            return CUSTOM_RESPONSE(call, response);
++        }
++        return ZMK_RPC_RESPONSE(meta, simple_error, zmk_meta_ErrorConditions_GENERIC);
++    } else {
++        LOG_DBG("No handler for custom subsystem %s", custom_subsys->identifier);
++        return ZMK_RPC_RESPONSE(meta, simple_error, zmk_meta_ErrorConditions_RPC_NOT_FOUND);
++    }
++}
++
++ZMK_RPC_SUBSYSTEM_HANDLER(custom, list_custom_subsystems, ZMK_STUDIO_RPC_HANDLER_UNSECURED);
++ZMK_RPC_SUBSYSTEM_HANDLER(custom, call, ZMK_STUDIO_RPC_HANDLER_UNSECURED);
++
++static int custom_event_mapper(const zmk_event_t *eh, zmk_studio_Notification *n) {
++    struct zmk_studio_custom_notification *custom_ev = as_zmk_studio_custom_notification(eh);
++    if (!custom_ev) {
++        return -ENOTSUP;
++    }
++    zmk_custom_CustomNotification data = zmk_custom_CustomNotification_init_zero;
++    data.subsystem_index = custom_ev->subsystem_index;
++    data.payload = custom_ev->encode_payload;
++    *n = ZMK_RPC_NOTIFICATION(custom, custom_notification, data);
++    return 0;
++}
++
++ZMK_RPC_EVENT_MAPPER(custom, custom_event_mapper, zmk_studio_custom_notification);
++
++#ifdef CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_PRINT_LIST_ON_START
++#include <zephyr/init.h>
++static int custom_subsystem_init() {
++    size_t subsystem_count;
++    STRUCT_SECTION_COUNT(zmk_rpc_custom_subsystem, &subsystem_count);
++    LOG_DBG("Registered Custom Subsystems (%d):", subsystem_count);
++    for (size_t i = 0; i < subsystem_count; i++) {
++        struct zmk_rpc_custom_subsystem *custom_subsys;
++        STRUCT_SECTION_GET(zmk_rpc_custom_subsystem, i, &custom_subsys);
++        LOG_DBG("  [%d] Identifier: %s, Security: %s", i, custom_subsys->identifier,
++                custom_subsys->meta->security == ZMK_STUDIO_RPC_HANDLER_SECURED ? "Secured"
++                                                                                : "Unsecured");
++    }
++    return 0;
++}
++SYS_INIT(custom_subsystem_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
++#endif
+diff --git a/app/tests/studio/custom-response/check-storage.cmake b/app/tests/studio/custom-response/check-storage.cmake
+new file mode 100644
+index 00000000..7b5afe5d
+--- /dev/null
++++ b/app/tests/studio/custom-response/check-storage.cmake
+@@ -0,0 +1,10 @@
++# Copyright (c) 2026 The ZMK Contributors
++# SPDX-License-Identifier: MIT
++
++execute_process(COMMAND "${NM}" -S "${ELF}" OUTPUT_VARIABLE symbols COMMAND_ERROR_IS_FATAL ANY)
++
++# Both small types share one buffer. Only the oversized type needs a private one.
++set(prefix "zmk_rpc_custom_subsystem_response_buffer_")
++if(symbols MATCHES "[bB] ${prefix}(first|second)" OR NOT symbols MATCHES "[bB] ${prefix}large")
++  message(FATAL_ERROR "Unexpected private Studio response storage in ${ELF}")
++endif()
+diff --git a/app/tests/studio/custom-response/events.patterns b/app/tests/studio/custom-response/events.patterns
+new file mode 100644
+index 00000000..5c0ff51f
+--- /dev/null
++++ b/app/tests/studio/custom-response/events.patterns
+@@ -0,0 +1 @@
++s/.*PASS: shared custom responses/PASS: shared custom responses/p
+diff --git a/app/tests/studio/custom-response/extra-cmake-args b/app/tests/studio/custom-response/extra-cmake-args
+new file mode 100644
+index 00000000..c7d26faa
+--- /dev/null
++++ b/app/tests/studio/custom-response/extra-cmake-args
+@@ -0,0 +1 @@
++-DZMK_TEST_CUSTOM_RESPONSES=ON
+diff --git a/app/tests/studio/custom-response/keycode_events.snapshot b/app/tests/studio/custom-response/keycode_events.snapshot
+new file mode 100644
+index 00000000..3702f3b3
+--- /dev/null
++++ b/app/tests/studio/custom-response/keycode_events.snapshot
+@@ -0,0 +1 @@
++PASS: shared custom responses
+diff --git a/app/tests/studio/custom-response/native_sim.conf b/app/tests/studio/custom-response/native_sim.conf
+new file mode 100644
+index 00000000..9dd0b17e
+--- /dev/null
++++ b/app/tests/studio/custom-response/native_sim.conf
+@@ -0,0 +1,8 @@
++CONFIG_ZMK_STUDIO=y
++CONFIG_ZMK_BLE=n
++CONFIG_GPIO=n
++CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_SHARED_RESPONSE_SIZE=64
++CONFIG_ZMK_STUDIO_RPC_CUSTOM_SUBSYSTEM_REQUEST_PAYLOAD_MAX_BYTES=128
++CONFIG_TEST=y
++CONFIG_IRQ_OFFLOAD=y
++CONFIG_ASSERT_TEST=y
+diff --git a/app/tests/studio/custom-response/native_sim.keymap b/app/tests/studio/custom-response/native_sim.keymap
+new file mode 100644
+index 00000000..5589752a
+--- /dev/null
++++ b/app/tests/studio/custom-response/native_sim.keymap
+@@ -0,0 +1,37 @@
++#include <behaviors.dtsi>
++#include <physical_layouts.dtsi>
++#include <dt-bindings/zmk/matrix_transform.h>
++/ {
++    physical_layout: physical_layout {
++        compatible = "zmk,physical-layout";
++        display-name = "Custom Layout";
++        keys
++        = <&key_physical_attrs 100 100    0    0      0    0    0>
++        , <&key_physical_attrs 100 100    0  100      0    0    0>
++        , <&key_physical_attrs 100 100    0  200      0    0    0>
++        , <&key_physical_attrs 100 100    0  300      0    0    0>
++        ;
++        transform = <&transform0>;
++    };
++    transform0: transform0 {
++        compatible = "zmk,matrix-transform";
++        columns = <2>;
++        rows = <2>;
++        map = <
++        RC(0,0)  RC(0,1)  RC(1,0)  RC(1, 1)
++        >;
++    };
++};
++#include <dt-bindings/zmk/kscan_mock.h>
++/ {
++    keymap {
++        compatible = "zmk,keymap";
++        default_layer {
++            bindings = <&none &none &none &none>;
++        };
++    };
++};
++
++&kscan {
++    events = <ZMK_MOCK_PRESS(0,0,10) ZMK_MOCK_RELEASE(0,0,10)>;
++};
+diff --git a/app/tests/studio/custom-response/test.c b/app/tests/studio/custom-response/test.c
+new file mode 100644
+index 00000000..be41b9a3
+--- /dev/null
++++ b/app/tests/studio/custom-response/test.c
+@@ -0,0 +1,110 @@
++/*
++ * Copyright (c) 2026 The ZMK Contributors
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <string.h>
++#include <zephyr/init.h>
++#include <zephyr/irq_offload.h>
++#include <zephyr/kernel.h>
++#include <pb_encode.h>
++#include <zmk/studio/custom.h>
++
++ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(first, zmk_custom_CallResponse)
++ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(second, zmk_custom_CallResponse)
++ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER(large, zmk_custom_CallRequest)
++
++static bool encode(const zmk_custom_CallResponse *response, uint8_t expected_index) {
++    uint8_t wire[4];
++    pb_ostream_t stream = pb_ostream_from_buffer(wire, sizeof(wire));
++    const uint8_t expected[] = {0x12, 2, 0x08, expected_index};
++    size_t size;
++    return pb_get_encoded_size(&size, zmk_custom_CallResponse_fields, response) &&
++           size == sizeof(expected) &&
++           pb_encode(&stream, zmk_custom_CallResponse_fields, response) &&
++           stream.bytes_written == size && !memcmp(wire, expected, size);
++}
++
++static struct zmk_rpc_custom_subsystem_meta meta = {.security = ZMK_STUDIO_RPC_HANDLER_UNSECURED};
++ZMK_RPC_CUSTOM_SUBSYSTEM(test, &meta, test_responses)
++
++static zmk_custom_CallResponse active = zmk_custom_CallResponse_init_zero;
++static unsigned int assertions;
++
++#ifdef CONFIG_ASSERT
++/* CONFIG_ASSERT_TEST lets the guard return after an expected assertion. */
++void assert_post_action(const char *file, unsigned int line) { assertions++; }
++#endif
++
++static bool rejected(void) {
++    size_t size;
++    pb_callback_t cb = active.payload;
++    return !ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE(second, &cb) &&
++           cb.funcs.encode == active.payload.funcs.encode && cb.arg == active.payload.arg &&
++           !pb_get_encoded_size(&size, zmk_custom_CallResponse_fields, &active);
++}
++
++static bool worker_rejected;
++static bool isr_rejected;
++
++static void worker(struct k_work *work) { worker_rejected = rejected(); }
++static K_WORK_DEFINE(attempt, worker);
++
++static void interrupt(const void *arg) { isr_rejected = k_is_in_isr() && rejected(); }
++
++static bool test_responses(const zmk_custom_CallRequest *req, pb_callback_t *res) {
++    zmk_custom_CallResponse b = zmk_custom_CallResponse_init_zero;
++    zmk_custom_CallResponse c = zmk_custom_CallResponse_init_zero;
++    zmk_custom_CallResponse *first =
++        ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE(first, &active.payload);
++    if (!first) {
++        return false;
++    }
++    first->subsystem_index = 1;
++    struct k_work_sync sync;
++    k_work_submit(&attempt);
++    k_work_flush(&attempt, &sync);
++    irq_offload(interrupt, NULL);
++    /* Allocation and encoding must each fail in both contexts. */
++    if (!worker_rejected || !isr_rejected || assertions != (IS_ENABLED(CONFIG_ASSERT) ? 4 : 0)) {
++        return false;
++    }
++    if (!encode(&active, 1) || !encode(&active, 1)) {
++        return false;
++    }
++
++    zmk_custom_CallRequest *large =
++        ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE(large, &c.payload);
++    if (!large) {
++        return false;
++    }
++    large->subsystem_index = 3;
++    if (!encode(&active, 1) || !encode(&c, 3)) {
++        return false;
++    }
++
++    zmk_custom_CallResponse *second =
++        ZMK_RPC_CUSTOM_SUBSYSTEM_RESPONSE_BUFFER_ALLOCATE(second, &b.payload);
++    if (first != second || second->subsystem_index != 0) {
++        return false;
++    }
++    second->subsystem_index = 2;
++    size_t size;
++    if (pb_get_encoded_size(&size, zmk_custom_CallResponse_fields, &active) || !encode(&b, 2) ||
++        !encode(&c, 3)) {
++        return false;
++    }
++    printk("PASS: shared custom responses\n");
++    *res = b.payload;
++    return true;
++}
++
++/* Dispatch a custom call to subsystem zero on the real Studio RPC thread. */
++static int send_request(void) {
++    const uint8_t frame[] = {0xab, 0xa2, 0x06, 2, 0x12, 0, 0xad};
++    ring_buf_put(zmk_rpc_get_rx_buf(), frame, sizeof(frame));
++    zmk_rpc_rx_notify();
++    return 0;
++}
++SYS_INIT(send_request, APPLICATION, 99);
